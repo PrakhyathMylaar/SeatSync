@@ -1,0 +1,235 @@
+{
+  "info": {
+    "_postman_id": "8e6f0e7a-84d8-4b54-a956-f9183bfa2a62",
+    "name": "SeatSync - Cinema Booking, Live Seats and Dummy Payment",
+    "description": "Register or login, list movie screenings, get a show's seat map, hold one seat and complete a simulated payment. The frontend supports booking groups of up to 8 seats in one payment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1 - Health check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{serverUrl}}/health"
+      }
+    },
+    {
+      "name": "1A - Verify seeded demo data counts",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Database has all demo data', function () { pm.expect(body.seedComplete).to.eql(true); });",
+              "pm.test('36 screenings and 2160 seats exist', function () { pm.expect(body.counts.screenings).to.eql(36); pm.expect(body.counts.seats).to.eql(2160); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/diagnostics"
+      }
+    },
+    {
+      "name": "2 - Register demo user (run once)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Registration returns a token', function () { pm.expect(body.token).to.be.a('string'); });",
+              "if (body.token) pm.environment.set('token', body.token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{demoUsername}}\",\n  \"fullName\": \"{{demoName}}\",\n  \"email\": \"{{demoEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "3 - Login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Login returns a JWT', function () { pm.expect(body.token).to.be.a('string'); });",
+              "if (body.token) pm.environment.set('token', body.token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{demoUsername}}\",\n  \"password\": \"{{demoPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "4 - List all movie screenings (3 movies x 3 theatres x 4 shows)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('36 movie screenings are returned', function () { pm.expect(body.events).to.have.length(36); });",
+              "if (body.events && body.events.length) { pm.environment.set('eventId', body.events[0]._id); pm.environment.set('movieTitle', body.events[0].movieId.title); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/events"
+      }
+    },
+    {
+      "name": "5 - Get selected show's seat layout (saves a free seat and its price)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const seat = body.seats.find(item => item.status === 'available');",
+              "pm.test('The selected show has available seats', function () { pm.expect(seat).to.exist; });",
+              "if (seat) { pm.environment.set('seatId', seat.id); pm.environment.set('seatAmount', String(seat.price)); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/events/{{eventId}}"
+      }
+    },
+    {
+      "name": "6 - Hold one seat",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/seats/{{seatId}}/hold"
+      }
+    },
+    {
+      "name": "7 - Pay for held seat and confirm ticket",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Dummy payment and ticket confirmation succeed', function () { pm.expect(body.booking.bookingReference).to.be.a('string'); pm.expect(body.booking.paymentStatus).to.eql('simulated_success'); pm.expect(body.booking.seatNumbers).to.have.length(1); });",
+              "if (body.booking) pm.environment.set('bookingReference', body.booking.bookingReference);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"seatIds\": [\"{{seatId}}\"],\n  \"accountNumber\": \"123456789012\",\n  \"accountPassword\": \"DemoPass123\",\n  \"amount\": {{seatAmount}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/payments/dummy"
+      }
+    },
+    {
+      "name": "8 - Get my ticket bookings",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings/my"
+      }
+    }
+  ]
+}
